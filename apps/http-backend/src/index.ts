@@ -2,11 +2,12 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import { JWT_SECRET } from "@repo/backend-common/config";
 import { CreateUserSchema } from "@repo/common/types";
-import { prismaClient } from "@repo/db/client"
+import { prisma } from "@repo/db/client"
 
 const app = express();
+app.use(express.json());
 
-app.post("/signup", (req, res) => {
+app.post("/signup", async (req, res) => {
     const parsedData = CreateUserSchema.safeParse(req.body);
     if (!parsedData.success) {
         res.json({
@@ -15,7 +16,8 @@ app.post("/signup", (req, res) => {
         return;
     }
     try {
-        prismaClient.user.create({
+        //console.log("Trying to create user:", parsedData.data);
+        await prisma.user.create({
             data: {
                 email: parsedData.data.email,
                 password: parsedData.data.password,
@@ -29,7 +31,8 @@ app.post("/signup", (req, res) => {
     }
     catch(e){
         res.status(411).json({
-            message: "User already exists with this username"
+            message: "User already exists with this username",
+            err: e
         })
     }
 })
