@@ -27,13 +27,13 @@ app.post("/signup", async (req, res) => {
                 name: parsedData.data.name
             }
         })
-          //console.log(user)
+        //console.log(user)
         res.json({
             userId: user.id
         })
 
     }
-    catch(e){
+    catch (e) {
         res.status(411).json({
             message: "User already exists with this username",
             err: e
@@ -41,9 +41,9 @@ app.post("/signup", async (req, res) => {
     }
 })
 
-app.post("/signin", async (req, res) =>{
+app.post("/signin", async (req, res) => {
     const parsedData = SignInSchema.safeParse(req.body);
-    if(!parsedData.success){
+    if (!parsedData.success) {
         res.json({
             message: "Incorrect Credentials"
         })
@@ -58,7 +58,7 @@ app.post("/signin", async (req, res) =>{
     })
     //console.log(user)
 
-    if(!user){
+    if (!user) {
         res.status(403).json({
             message: "Not authorized"
         })
@@ -74,9 +74,9 @@ app.post("/signin", async (req, res) =>{
     })
 })
 
-app.post("/room", middleware, async (req, res) =>{
+app.post("/room", middleware, async (req, res) => {
     const parsedData = RoomSchema.safeParse(req.body);
-    if(!parsedData.success){
+    if (!parsedData.success) {
         res.json({
             message: "Incorrect Credentials"
         })
@@ -85,15 +85,24 @@ app.post("/room", middleware, async (req, res) =>{
     //@ts-ignore
     const userId = req.userId;
 
-    await prisma.room.create({
-        data: {
-            slug: parsedData.data.room,
-            adminId: userId
-        }
-    })
-    res.json({
-        roomId: 123
-    })
+    try {
+        const room = await prisma.room.create({
+            data: {
+                slug: parsedData.data.room,
+                adminId: userId
+            }
+        })
+        res.json({
+            roomId: room.id
+        })
+        console.log(room)
+    }
+    catch(e) {
+        res.status(411).json({
+            message: "Room already exists with this name",
+            err: e
+        })
+    }
 })
 
 app.listen(3001, () => {
