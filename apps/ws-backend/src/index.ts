@@ -25,10 +25,9 @@ function checkUser(token: string): string | null {
     }
 
     return decoded.userId;
-  } catch(e) {
+  } catch (e) {
     return null;
   }
-  return null;
 }
 
 wss.on('connection', function connection(ws, request) {
@@ -64,7 +63,7 @@ wss.on('connection', function connection(ws, request) {
       if (!user) {
         return;
       }
-      user.rooms = user?.rooms.filter(x => x === parsedData.room);
+      user.rooms = user.rooms.filter(x => x === parsedData.room);
     }
 
     if (parsedData.type === "chat") {
