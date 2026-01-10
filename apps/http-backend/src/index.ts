@@ -4,9 +4,11 @@ import { JWT_SECRET } from "@repo/backend-common/config";
 import { CreateUserSchema, RoomSchema, SignInSchema } from "@repo/common/types";
 import { prisma } from "@repo/db/client"
 import { middleware } from './middleware';
+import cors from "cors";
 
 const app = express();
 app.use(express.json());
+app.use(cors())
 
 app.post("/signup", async (req, res) => {
     const parsedData = CreateUserSchema.safeParse(req.body);
