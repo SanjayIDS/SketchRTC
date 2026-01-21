@@ -1,6 +1,10 @@
-
 import { HTTP_BACKEND } from '@/config';
 import axios from 'axios'
+
+type Point = {
+    x: number;
+    y: number;
+};
 
 type Shape = {
     type: "rect",
@@ -15,10 +19,7 @@ type Shape = {
     radius: number;
 } | {
     type: "pencil";
-    startX: number;
-    startY: number;
-    endX: number;
-    endY: number;
+    points: Point[];
 }
 
 export async function initDraw(canvas: HTMLCanvasElement, roomId: string, socket: WebSocket) {
@@ -46,19 +47,56 @@ export async function initDraw(canvas: HTMLCanvasElement, roomId: string, socket
     let startX = 0;
     let startY = 0;
 
+    let currentPencilShape: Shape | null = null;
+
     canvas.addEventListener("mousedown", (e) => {
         clicked = true;
         startX = e.clientX;
         startY = e.clientY;
+        
+        //@ts-ignore
+        const selectedTool = window.selectedTool;
+        
+        if (selectedTool === "pencil") {
+            currentPencilShape = {
+                type: "pencil",
+                points: [{ x: e.clientX, y: e.clientY }]
+            };
+            existingShapes.push(currentPencilShape);
+        }
     })
 
     canvas.addEventListener("mouseup", (e) => {
+        if (!clicked) return;
+        
         clicked = false;
-        const width = e.clientX - startX;
-        const height = e.clientY - startY;
-
         //@ts-ignore
         const selectedTool = window.selectedTool;
+        
+        if (selectedTool === "pencil") {
+            // Finalize the pencil stroke
+            if (currentPencilShape && currentPencilShape.type === "pencil") {
+                // Only send if we have more than one point
+                if (currentPencilShape.points.length > 1) {
+                    socket.send(JSON.stringify({
+                        type: "chat",
+                        message: JSON.stringify({
+                            shape: currentPencilShape
+                        }),
+                        roomId
+                    }));
+                } else {
+                    // Remove the shape if it's just a single point
+                    existingShapes.pop();
+                }
+            }
+            currentPencilShape = null;
+            return;
+        }
+        
+        // Handle rectangle and circle shapes
+        const width = e.clientX - startX;
+        const height = e.clientY - startY;
         let shape: Shape | null = null;
 
         if (selectedTool === "rect") {
@@ -66,10 +104,9 @@ export async function initDraw(canvas: HTMLCanvasElement, roomId: string, socket
                 type: "rect",
                 x: startX,
                 y: startY,
-                height,
-                width
-            }
-            existingShapes.push(shape);
+                width,
+                height
+            };
         }
         else if (selectedTool === "circle") {
             const radius = Math.max(width, height) / 2;
@@ -78,40 +115,48 @@ export async function initDraw(canvas: HTMLCanvasElement, roomId: string, socket
                 radius: radius,
                 centerX: startX + radius,
                 centerY: startY + radius,
-            }
+            };
         }
 
-        if (!shape) {
-            return;
+        if (shape) {
+            existingShapes.push(shape);
+            socket.send(JSON.stringify({
+                type: "chat",
+                message: JSON.stringify({
+                    shape
+                }),
+                roomId
+            }));
         }
-        existingShapes.push(shape);
-
-        socket.send(JSON.stringify({
-            type: "chat",
-            message: JSON.stringify({
-                shape
-            }),
-            roomId
-        }))
-
     })
 
     canvas.addEventListener("mousemove", (e) => {
         if (clicked) {
+            //@ts-ignore
+            const selectedTool = window.selectedTool;
+            
+            if (selectedTool === "pencil" && currentPencilShape && currentPencilShape.type === "pencil") {
+                // Add point to current pencil stroke
+                currentPencilShape.points.push({ x: e.clientX, y: e.clientY });
+                // Redraw everything
+                clearCanvas(existingShapes, canvas, ctx);
+                return;
+            }
+            
+            // Handle rectangle and circle previews
             const width = e.clientX - startX;
             const height = e.clientY - startY;
-            clearCanvas(existingShapes, canvas, ctx)
+            clearCanvas(existingShapes, canvas, ctx);
             ctx.strokeStyle = "white";
-            //@ts-ignore
-            const selectedTool = window.selectedTool
+            
             if (selectedTool === "rect") {
-                ctx.strokeRect(startX, startY, width, height)
+                ctx.strokeRect(startX, startY, width, height);
             }
-            else if (selectedTool == "circle") {
+            else if (selectedTool === "circle") {
                 const radius = Math.max(width, height) / 2;
                 const centerX = startX + radius;
                 const centerY = startY + radius;
-                ctx.beginPath()
+                ctx.beginPath();
                 ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.closePath();
@@ -121,21 +166,31 @@ export async function initDraw(canvas: HTMLCanvasElement, roomId: string, socket
 }
 
 function clearCanvas(existingShapes: Shape[], canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
-
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    existingShapes.map((shape) => {
+    ctx.strokeStyle = "white";
+    
+    existingShapes.forEach((shape) => {
         if (shape.type === "rect") {
-            ctx.strokeStyle = "white";
-            ctx.strokeRect(shape.x, shape.y, shape.width, shape.height)
+            ctx.strokeRect(shape.x, shape.y, shape.width, shape.height);
         }
         else if (shape.type === "circle") {
-
-            ctx.beginPath()
+            ctx.beginPath();
             ctx.arc(shape.centerX, shape.centerY, shape.radius, 0, Math.PI * 2);
             ctx.stroke();
             ctx.closePath();
         }
-    })
+        else if (shape.type === "pencil" && shape.points.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(shape.points[0].x, shape.points[0].y);
+            
+            for (let i = 1; i < shape.points.length; i++) {
+                ctx.lineTo(shape.points[i].x, shape.points[i].y);
+            }
+            
+            ctx.stroke();
+            ctx.closePath();
+        }
+    });
 }
 
 async function getExistingShapes(roomId: string) {
